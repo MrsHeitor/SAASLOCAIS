@@ -1,49 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileSpreadsheet, UserPlus, AlertTriangle } from "lucide-react";
+import { Download, FileSpreadsheet, AlertTriangle, DatabaseBackup } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import Button from "@/components/ui/Button";
-import Badge from "@/components/ui/Badge";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { PageSkeleton } from "@/components/ui/Skeleton";
-import { TableShell, Th, Td } from "@/components/ui/TableShell";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/cliente";
-
-type UsuarioRow = {
-  id: number;
-  nome: string;
-  email: string;
-  papel: string;
-  orgaos_atribuidos: string;
-};
-type Orgao = { code: string; sigla: string };
 
 export default function ExportPage() {
   const toast = useToast();
   const [carregado, setCarregado] = useState(false);
   const [erros, setErros] = useState<number | null>(null);
-  const [usuarios, setUsuarios] = useState<UsuarioRow[]>([]);
-  const [orgaos, setOrgaos] = useState<Orgao[]>([]);
-  const [novo, setNovo] = useState({
-    nome: "",
-    email: "",
-    senha: "",
-    papel: "secretaria",
-    orgaosAtribuidos: [] as string[],
-  });
-  const [criando, setCriando] = useState(false);
+  const [baixandoBackup, setBaixandoBackup] = useState(false);
 
   const carregar = useCallback(async () => {
-    const [v, u, a] = await Promise.all([
-      api<{ violacoes: Array<{ gravidade: string }> }>("/api/validacao"),
-      api<{ usuarios: UsuarioRow[] }>("/api/usuarios"),
-      api<{ orgaos: Orgao[] }>("/api/arvore"),
-    ]);
+    const v = await api<{ violacoes: Array<{ gravidade: string }> }>("/api/validacao");
     setErros(v.violacoes.filter((x) => x.gravidade === "erro").length);
-    setUsuarios(u.usuarios);
-    setOrgaos(a.orgaos);
     setCarregado(true);
   }, []);
 
@@ -51,44 +25,52 @@ export default function ExportPage() {
     carregar().catch((e) => toast("erro", e.message));
   }, [carregar, toast]);
 
-  async function baixar(tipo: "organograma" | "depara", forcar = false) {
-    const r = await fetch(`/api/export?tipo=${tipo}${forcar ? "&forcar=1" : ""}`);
+  async function baixarArquivo(url: string, nomePadrao: string) {
+    const r = await fetch(url);
     if (!r.ok) {
       const j = await r.json().catch(() => null);
-      toast("erro", j?.erro ?? `Erro ${r.status}`);
-      return;
+      throw new Error(j?.erro ?? `Erro ${r.status}`);
     }
+    // usa o nome vindo do servidor quando presente (ex.: backup com data/hora)
+    const cd = r.headers.get("Content-Disposition") ?? "";
+    const nome = cd.match(/filename="([^"]+)"/)?.[1] ?? nomePadrao;
     const blob = await r.blob();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = tipo === "organograma" ? "organograma_novo.csv" : "depara.csv";
+    a.download = nome;
     a.click();
     URL.revokeObjectURL(a.href);
-    toast("sucesso", `${a.download} gerado.`);
+    return nome;
   }
 
-  async function criarUsuario(e: React.FormEvent) {
-    e.preventDefault();
-    setCriando(true);
+  async function baixar(tipo: "organograma" | "depara", forcar = false) {
     try {
-      await api("/api/usuarios", { method: "POST", body: JSON.stringify(novo) });
-      setNovo({ nome: "", email: "", senha: "", papel: "secretaria", orgaosAtribuidos: [] });
-      await carregar();
-      toast("sucesso", "Usuário criado.");
-    } catch (err) {
-      toast("erro", (err as Error).message);
-    } finally {
-      setCriando(false);
+      const nome = await baixarArquivo(
+        `/api/export?tipo=${tipo}${forcar ? "&forcar=1" : ""}`,
+        tipo === "organograma" ? "organograma_novo.csv" : "depara.csv"
+      );
+      toast("sucesso", `${nome} gerado.`);
+    } catch (e) {
+      toast("erro", (e as Error).message);
     }
   }
 
-  const inputCls =
-    "mt-1 w-full h-9 rounded-lg border border-border px-3 text-sm transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
+  async function baixarBackup() {
+    setBaixandoBackup(true);
+    try {
+      const nome = await baixarArquivo("/api/backup", "organograma-backup.db");
+      toast("sucesso", `Backup ${nome} baixado. Guarde em local seguro.`);
+    } catch (e) {
+      toast("erro", (e as Error).message);
+    } finally {
+      setBaixandoBackup(false);
+    }
+  }
 
   return (
     <AppShell
       titulo="Export & Administração"
-      subtitulo="Artefatos finais para a implantação real e gestão de usuários"
+      subtitulo="Artefatos finais para a implantação real e backup do banco"
     >
       {!carregado && <PageSkeleton />}
       {carregado && (
@@ -137,114 +119,19 @@ export default function ExportPage() {
           </Card>
 
           <Card>
-            <CardHeader titulo="Usuários" />
-            <TableShell
-              maxAltura="max-h-[360px]"
-              className="border-0 shadow-none rounded-none"
-              head={
-                <tr>
-                  <Th>Nome</Th>
-                  <Th>Email</Th>
-                  <Th>Papel</Th>
-                  <Th>Órgãos</Th>
-                </tr>
-              }
-            >
-              {usuarios.map((u) => (
-                <tr key={u.id}>
-                  <Td className="font-medium">{u.nome}</Td>
-                  <Td className="text-muted">{u.email}</Td>
-                  <Td>
-                    <Badge tom={u.papel === "admin" ? "primario" : "neutro"}>{u.papel}</Badge>
-                  </Td>
-                  <Td className="text-xs text-muted">
-                    {u.papel === "admin" ? "todos" : u.orgaos_atribuidos || "—"}
-                  </Td>
-                </tr>
-              ))}
-            </TableShell>
-
-            <form
-              onSubmit={criarUsuario}
-              className="border-t border-border p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm items-end"
-            >
-              <label className="block">
-                <span className="text-xs text-muted font-medium">Nome</span>
-                <input
-                  required
-                  value={novo.nome}
-                  onChange={(e) => setNovo({ ...novo, nome: e.target.value })}
-                  className={inputCls}
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-muted font-medium">Email</span>
-                <input
-                  type="email"
-                  required
-                  value={novo.email}
-                  onChange={(e) => setNovo({ ...novo, email: e.target.value })}
-                  className={inputCls}
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-muted font-medium">Senha (mín. 6)</span>
-                <input
-                  type="text"
-                  required
-                  minLength={6}
-                  value={novo.senha}
-                  onChange={(e) => setNovo({ ...novo, senha: e.target.value })}
-                  className={inputCls}
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-muted font-medium">Papel</span>
-                <select
-                  value={novo.papel}
-                  onChange={(e) => setNovo({ ...novo, papel: e.target.value })}
-                  className={inputCls}
-                >
-                  <option value="secretaria">secretaria</option>
-                  <option value="admin">admin</option>
-                </select>
-              </label>
-              {novo.papel === "secretaria" && (
-                <fieldset className="col-span-2 md:col-span-4">
-                  <legend className="text-xs text-muted font-medium">Órgãos atribuídos</legend>
-                  <div className="flex flex-wrap gap-1.5 mt-1.5">
-                    {orgaos.map((o) => {
-                      const on = novo.orgaosAtribuidos.includes(o.code);
-                      return (
-                        <button
-                          type="button"
-                          key={o.code}
-                          aria-pressed={on}
-                          onClick={() =>
-                            setNovo({
-                              ...novo,
-                              orgaosAtribuidos: on
-                                ? novo.orgaosAtribuidos.filter((c) => c !== o.code)
-                                : [...novo.orgaosAtribuidos, o.code],
-                            })
-                          }
-                          className={`px-2.5 h-7 rounded-lg text-xs border transition-colors duration-150 ${
-                            on
-                              ? "bg-primary text-white border-primary"
-                              : "bg-surface border-border text-muted hover:text-foreground hover:bg-slate-50"
-                          }`}
-                        >
-                          {o.code} {o.sigla}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              )}
-              <Button type="submit" loading={criando} className="col-span-2 md:col-span-1">
-                <UserPlus className="w-4 h-4" aria-hidden /> Criar usuário
+            <CardHeader titulo="Backup do banco" />
+            <div className="p-4 space-y-3">
+              <p className="text-sm text-muted">
+                Baixa uma cópia completa e íntegra do banco (setores novos, mapeamentos, usuários e
+                auditoria) em um único arquivo <code>.db</code>. Recomendado: baixe ao fim de cada
+                dia de trabalho e guarde em local seguro (ex.: pasta na rede da prefeitura). Para
+                restaurar, basta colocar o arquivo de volta em <code>data/organograma.db</code> no
+                servidor.
+              </p>
+              <Button onClick={baixarBackup} loading={baixandoBackup}>
+                <DatabaseBackup className="w-4 h-4" aria-hidden /> Baixar backup agora
               </Button>
-            </form>
+            </div>
           </Card>
         </div>
       )}

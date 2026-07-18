@@ -50,7 +50,10 @@ Usuários das secretarias são criados pelo admin na tela **Export & Administra�
 | `/depara` | **Tela principal**: filtros (órgão sugerido, cluster, "sob pai não usar", atividade, estado), seleção múltipla e atribuição de destino em lote |
 | `/validacao` | Relatório de violações das regras 1–8, com filtro por órgão e paginação |
 | `/atividade` | (admin) Trilha de auditoria: quem criou/editou/excluiu/mapeou e quando |
-| `/export` | (admin) Download dos CSVs finais + gestão de usuários |
+| `/usuarios` | (admin) Criar usuários, redefinir senhas, excluir acessos |
+| `/export` | (admin) Download dos CSVs finais + backup completo do banco (.db) |
+
+Qualquer usuário troca a própria senha pelo ícone de chave na barra lateral.
 
 ## Visão "meu trabalho"
 

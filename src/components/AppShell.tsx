@@ -10,6 +10,8 @@ import {
   ShieldCheck,
   Download,
   History,
+  Users,
+  KeyRound,
   LogOut,
   ChevronRight,
   Building2,
@@ -17,6 +19,10 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
+import { api } from "@/lib/cliente";
 
 type Eu = {
   nome: string;
@@ -30,6 +36,7 @@ const LINKS: Array<{ href: string; rotulo: string; icone: LucideIcon; soAdmin?: 
   { href: "/depara", rotulo: "DE/PARA", icone: ArrowLeftRight },
   { href: "/validacao", rotulo: "Validação", icone: ShieldCheck },
   { href: "/atividade", rotulo: "Atividade", icone: History, soAdmin: true },
+  { href: "/usuarios", rotulo: "Usuários", icone: Users, soAdmin: true },
   { href: "/export", rotulo: "Export", icone: Download, soAdmin: true },
 ];
 
@@ -50,8 +57,14 @@ export default function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const toast = useToast();
   const [eu, setEu] = useState<Eu | null>(null);
   const [menuAberto, setMenuAberto] = useState(false);
+  const [modalSenha, setModalSenha] = useState(false);
+  const [senhaAtual, setSenhaAtual] = useState("");
+  const [senhaNova, setSenhaNova] = useState("");
+  const [senhaConfirma, setSenhaConfirma] = useState("");
+  const [trocando, setTrocando] = useState(false);
 
   useEffect(() => {
     fetch("/api/usuarios")
@@ -65,6 +78,33 @@ export default function AppShell({
     router.push("/login");
     router.refresh();
   }
+
+  async function trocarSenha(e: React.FormEvent) {
+    e.preventDefault();
+    if (senhaNova !== senhaConfirma) {
+      toast("erro", "A confirmação não confere com a nova senha.");
+      return;
+    }
+    setTrocando(true);
+    try {
+      await api("/api/usuarios/senha", {
+        method: "POST",
+        body: JSON.stringify({ senhaAtual, senhaNova }),
+      });
+      setModalSenha(false);
+      setSenhaAtual("");
+      setSenhaNova("");
+      setSenhaConfirma("");
+      toast("sucesso", "Senha alterada.");
+    } catch (err) {
+      toast("erro", (err as Error).message);
+    } finally {
+      setTrocando(false);
+    }
+  }
+
+  const inputSenhaCls =
+    "mt-1 w-full h-9 rounded-lg border border-border px-3 text-sm transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
   const navItens = LINKS.filter((l) => !l.soAdmin || eu?.papel === "admin");
 
@@ -114,6 +154,14 @@ export default function AppShell({
               <div className="text-[12px] font-medium text-slate-200 truncate">{eu.nome}</div>
               <div className="text-[11px] text-slate-500">{eu.papel}</div>
             </div>
+            <button
+              onClick={() => setModalSenha(true)}
+              title="Trocar senha"
+              aria-label="Trocar senha"
+              className="text-slate-500 hover:text-slate-200 transition-colors duration-150 p-1 rounded"
+            >
+              <KeyRound className="w-4 h-4" aria-hidden />
+            </button>
             <button
               onClick={sair}
               title="Sair"
@@ -173,6 +221,54 @@ export default function AppShell({
           {children}
         </main>
       </div>
+
+      {/* Trocar a própria senha (qualquer usuário) */}
+      <Modal aberto={modalSenha} onFechar={() => setModalSenha(false)} titulo="Trocar minha senha">
+        <form onSubmit={trocarSenha} className="space-y-3">
+          <label className="block text-sm">
+            <span className="font-medium">Senha atual</span>
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={senhaAtual}
+              onChange={(e) => setSenhaAtual(e.target.value)}
+              className={inputSenhaCls}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium">Nova senha (mín. 6 caracteres)</span>
+            <input
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={senhaNova}
+              onChange={(e) => setSenhaNova(e.target.value)}
+              className={inputSenhaCls}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium">Confirmar nova senha</span>
+            <input
+              type="password"
+              required
+              autoComplete="new-password"
+              value={senhaConfirma}
+              onChange={(e) => setSenhaConfirma(e.target.value)}
+              className={inputSenhaCls}
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="secondary" onClick={() => setModalSenha(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" loading={trocando}>
+              Salvar nova senha
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
