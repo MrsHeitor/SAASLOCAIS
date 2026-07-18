@@ -11,3 +11,4 @@ data/
 .env.local
 .vscode/
 .DS_Store
+tsconfig.tsbuildinfo
