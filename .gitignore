@@ -1,0 +1,13 @@
+# dependências e build
+node_modules/
+.next/
+next-env.d.ts
+
+# banco de dados (runtime — cada ambiente roda `npm run seed`; faça backup do data/ em produção)
+data/
+
+# ambiente e editor
+.env
+.env.local
+.vscode/
+.DS_Store
