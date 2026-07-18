@@ -88,6 +88,19 @@ function main() {
     byNorm.set(k, [...(byNorm.get(k) ?? []), s.id]);
   }
 
+  // proteção: recarregar setor_antigo com mapeamentos existentes violaria a FK
+  // e apagaria referências do trabalho já feito — nesse caso, pula a recarga
+  const nMap = (db.prepare("SELECT COUNT(*) n FROM mapeamento").get() as { n: number }).n;
+  if (nMap > 0) {
+    console.log(
+      `setor_antigo: recarga PULADA — existem ${nMap} mapeamentos no banco. ` +
+      `(Para forçar, apague os mapeamentos antes.)`
+    );
+    criarUsuarios(db);
+    console.log("Seed concluído.");
+    return;
+  }
+
   db.exec("DELETE FROM setor_antigo");
   const insSetor = db.prepare(`
     INSERT INTO setor_antigo (
@@ -130,19 +143,53 @@ function main() {
     `setor_antigo: ${setores.length} (em cluster: ${nCluster}, sob pai não-usar: ${nSobPai}, com órgão sugerido: ${nSugerido})`
   );
 
-  // ---------- admin inicial ----------
-  const email = "heitormatheus2003@gmail.com";
-  const existe = db.prepare("SELECT id FROM usuario WHERE email = ?").get(email);
-  if (!existe) {
-    db.prepare(
-      "INSERT INTO usuario (nome, email, senha_hash, papel, orgaos_atribuidos) VALUES (?,?,?,?,?)"
-    ).run("Administrador TI", email, bcrypt.hashSync("admin123", 10), "admin", "");
-    console.log(`usuario admin criado: ${email} (senha provisória: admin123)`);
+  criarUsuarios(db);
+  console.log("Seed concluído.");
+}
+
+/** Admin inicial + logins das secretarias (idempotente: só cria os que faltam). */
+function criarUsuarios(db: ReturnType<typeof getDb>) {
+  const ins = db.prepare(
+    "INSERT INTO usuario (nome, email, senha_hash, papel, orgaos_atribuidos) VALUES (?,?,?,?,?)"
+  );
+  const existe = (email: string) =>
+    db.prepare("SELECT id FROM usuario WHERE email = ?").get(email);
+
+  const admin = "heitormatheus2003@gmail.com";
+  if (!existe(admin)) {
+    ins.run("Administrador TI", admin, bcrypt.hashSync("admin123", 10), "admin", "");
+    console.log(`usuario admin criado: ${admin} (senha provisória: admin123)`);
   } else {
     console.log("usuario admin já existe — mantido");
   }
 
-  console.log("Seed concluído.");
+  // login = nome simples da secretaria; senha = `${login}2026@`
+  const SECRETARIAS: Array<[login: string, nome: string, orgao: string]> = [
+    ["gabinete", "Gabinete do Prefeito", "01"],
+    ["administracao", "Secretaria da Administração", "02"],
+    ["financas", "Secretaria das Finanças e do Planejamento", "03"],
+    ["saude", "Secretaria da Saúde", "04"],
+    ["educacao", "Secretaria da Educação", "05"],
+    ["assistencia", "Secretaria de Assistência Social", "06"],
+    ["cultura", "Secretaria da Cultura e do Turismo", "07"],
+    ["esporte", "Secretaria do Esporte e Lazer", "08"],
+    ["pesca", "Secretaria da Pesca", "09"],
+    ["meioambiente", "Secretaria do Meio Ambiente", "10"],
+    ["infraestrutura", "Secretaria da Infraestrutura e Obras", "11"],
+    ["seguranca", "Secretaria da Segurança e Trânsito", "12"],
+    ["urbanismo", "Secretaria do Urbanismo", "13"],
+    ["habitacao", "Secretaria da Habitação", "14"],
+    ["agricultura", "Secretaria de Agricultura", "15"],
+    ["procuradoria", "Procuradoria Geral", "16"],
+    ["procuradoriafiscal", "Procuradoria Fiscal", "17"],
+  ];
+  let criados = 0;
+  for (const [login, nome, orgao] of SECRETARIAS) {
+    if (existe(login)) continue;
+    ins.run(nome, login, bcrypt.hashSync(`${login}2026@`, 10), "secretaria", orgao);
+    criados++;
+  }
+  console.log(`usuarios das secretarias: ${criados} criado(s), ${SECRETARIAS.length - criados} já existiam`);
 }
 
 main();

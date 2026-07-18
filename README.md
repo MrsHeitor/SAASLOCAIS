@@ -22,6 +22,21 @@ npm run dev    # http://localhost:3000
 
 Produção: `npm run build && npm start`. O banco fica em `data/organograma.db` (arquivo único — faça backup dele).
 
+## Deploy no Railway
+
+O app precisa de **Node 24** e **disco persistente** (SQLite) — não funciona em serverless (Vercel/Netlify).
+
+1. Crie um repositório **privado** no GitHub e envie este projeto (`git push`).
+2. Em [railway.app](https://railway.app): **New Project → Deploy from GitHub repo** e escolha o repositório.
+3. No serviço criado, aba **Settings**:
+   - **Start Command**: `npm run start:deploy` (roda o seed automaticamente na primeira subida)
+   - Confirme que o build detectou Node 24 (o `engines` do package.json já pede; se preciso, crie a variável `NIXPACKS_NODE_VERSION=24`)
+4. Aba **Volumes**: crie um volume e monte em **`/app/data`** — é onde vive o banco. Sem isso, os dados somem a cada deploy.
+5. Aba **Settings → Networking**: **Generate Domain** para ter a URL pública (https).
+6. Acesse a URL, entre com o admin e confira. Os logins das secretarias já são criados pelo seed.
+
+**Backup em produção**: o banco é o arquivo `data/organograma.db` dentro do volume. Baixe-o periodicamente (ex.: via `railway ssh` + `cat`), ou me peça para adicionar um botão de download de backup na tela Export.
+
 **Admin inicial:** `heitormatheus2003@gmail.com` / `admin123` (troque a senha criando outro admin e removendo este, ou altere via SQL).
 
 Usuários das secretarias são criados pelo admin na tela **Export & Administração**, atribuindo os órgãos que cada um pode editar.

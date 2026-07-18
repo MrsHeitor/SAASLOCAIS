@@ -9,6 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "start:deploy": "node scripts/boot.mjs",
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts"
   },
