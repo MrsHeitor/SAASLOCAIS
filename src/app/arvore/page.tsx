@@ -18,7 +18,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Card } from "@/components/ui/Card";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/cliente";
+import { api, fmtNum } from "@/lib/cliente";
 
 type Orgao = { code: string; sigla: string; nome: string; orgao_loa: string | null };
 type Setor = {
@@ -31,13 +31,19 @@ type Setor = {
   orgao_code: string;
   orgao_loa: string | null;
   unidade_loa: string | null;
-  unidade_sei: string | null;
   habilita_pd: number;
   status: string;
   justificativa: string | null;
   n_filhos: number;
   n_mapeamentos: number;
+  /** Carga herdada do DE/PARA — apenas dos mapeamentos diretos deste setor. */
+  proc_proprios: number;
+  usuarios_proprios: number;
+  arquivados_proprios: number;
 };
+
+/** Carga acumulada de um nó: o que é dele + tudo dos descendentes. */
+type Carga = { proc: number; usuarios: number; arquivados: number; mapeamentos: number };
 type UnidadeLoa = { orgao_unidade: string; unidade: string; obs: string | null };
 
 type Dados = { orgaos: Orgao[]; setores: Setor[]; unidadesLoa: UnidadeLoa[] };
@@ -50,7 +56,6 @@ type FormState = {
   nome: string;
   sigla: string;
   unidadeLoa: string;
-  unidadeSei: string;
   habilitaPd: boolean;
   justificativa: string;
 };
@@ -62,7 +67,6 @@ const FORM_VAZIO: FormState = {
   nome: "",
   sigla: "",
   unidadeLoa: "",
-  unidadeSei: "",
   habilitaPd: true,
   justificativa: "",
 };
@@ -105,6 +109,66 @@ export default function ArvorePage() {
     return m;
   }, [dados]);
 
+  /**
+   * Quanto cada nó recebe do DE/PARA, somando os descendentes.
+   * Como só folhas recebem mapeamento, os pais mostram o total do seu ramo —
+   * é isso que responde "quantos processos vão ficar neste setor".
+   */
+  const cargaPorCode = useMemo(() => {
+    const porCode = new Map<string, Setor>();
+    for (const s of dados?.setores ?? []) porCode.set(s.code, s);
+
+    const cache = new Map<string, Carga>();
+    function calcular(code: string): Carga {
+      const pronto = cache.get(code);
+      if (pronto) return pronto;
+      const s = porCode.get(code);
+      const acc: Carga = {
+        proc: s?.proc_proprios ?? 0,
+        usuarios: s?.usuarios_proprios ?? 0,
+        arquivados: s?.arquivados_proprios ?? 0,
+        mapeamentos: s?.n_mapeamentos ?? 0,
+      };
+      for (const f of filhosPorPai.get(code) ?? []) {
+        const c = calcular(f.code);
+        acc.proc += c.proc;
+        acc.usuarios += c.usuarios;
+        acc.arquivados += c.arquivados;
+        acc.mapeamentos += c.mapeamentos;
+      }
+      cache.set(code, acc);
+      return acc;
+    }
+
+    for (const o of dados?.orgaos ?? []) calcular(o.code);
+    for (const s of dados?.setores ?? []) calcular(s.code);
+    return cache;
+  }, [dados, filhosPorPai]);
+
+  const CARGA_VAZIA: Carga = { proc: 0, usuarios: 0, arquivados: 0, mapeamentos: 0 };
+
+  /** Badges de carga (processos/usuários) usados tanto em órgão quanto em setor. */
+  function BadgesCarga({ code, folha }: { code: string; folha: boolean }) {
+    const c = cargaPorCode.get(code) ?? CARGA_VAZIA;
+    if (c.mapeamentos === 0) return null;
+    const escopo = folha ? "deste setor" : "somando todo o ramo";
+    return (
+      <>
+        <Badge
+          tom={c.proc > 0 ? "primario" : "neutro"}
+          title={`Processos vivos (em andamento + a fazer + parados) que passam a ficar aqui, ${escopo}.`}
+        >
+          {fmtNum(c.proc)} processos
+        </Badge>
+        {c.usuarios > 0 && (
+          <Badge tom="neutro" title={`Usuários vinculados aos setores antigos mapeados, ${escopo}.`}>
+            {fmtNum(c.usuarios)} usu.
+          </Badge>
+        )}
+      </>
+    );
+  }
+
   function alternar(code: string) {
     setAbertos((prev) => {
       const n = new Set(prev);
@@ -126,7 +190,6 @@ export default function ArvorePage() {
       nome: s.nome,
       sigla: s.sigla,
       unidadeLoa: s.unidade_loa ?? "",
-      unidadeSei: s.unidade_sei ?? "",
       habilitaPd: s.habilita_pd === 1,
       justificativa: s.justificativa ?? "",
     });
@@ -144,7 +207,6 @@ export default function ArvorePage() {
         parentCode: form.parentCode,
         orgaoLoa,
         unidadeLoa,
-        unidadeSei: form.unidadeSei || null,
         habilitaPd: form.habilitaPd,
         justificativa: form.justificativa || null,
       };
@@ -274,6 +336,7 @@ export default function ArvorePage() {
           )}
           {setor.habilita_pd === 1 && <Badge tom="primario">PD</Badge>}
           {setor.n_mapeamentos > 0 && <Badge tom="aviso">{setor.n_mapeamentos} DE/PARA</Badge>}
+          <BadgesCarga code={setor.code} folha={folha} />
           {setor.unidade_loa && <Badge tom="roxo">LOA {setor.unidade_loa}</Badge>}
           {acoesLinha(setor)}
         </div>
@@ -316,6 +379,7 @@ export default function ArvorePage() {
                   <span className="text-xs text-muted">({o.sigla})</span>
                   {["30", "90"].includes(o.code) && <Badge tom="rosa">rubrica orçamentária</Badge>}
                   <span className="text-xs text-muted">{filhos.length} filho(s)</span>
+                  <BadgesCarga code={o.code} folha={false} />
                   {podeEditar(o.code) && (
                     <button
                       onClick={() => abrirCriar(o.code)}
@@ -377,15 +441,6 @@ export default function ArvorePage() {
                 </option>
               ))}
             </select>
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium">Unidade SEI</span>
-            <input
-              value={form.unidadeSei}
-              onChange={(e) => setForm({ ...form, unidadeSei: e.target.value })}
-              className="mt-1 w-full h-9 rounded-lg border border-border px-3 text-sm
-                transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input

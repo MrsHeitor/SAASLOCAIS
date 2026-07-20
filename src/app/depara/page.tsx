@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SearchX, CheckSquare, XSquare, Undo2, Ban, Info, X } from "lucide-react";
+import {
+  SearchX, CheckSquare, XSquare, Undo2, Ban, Info, X, ChevronDown, ChevronRight,
+} from "lucide-react";
 import AppShell from "@/components/AppShell";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
@@ -79,6 +81,7 @@ export default function DeParaPage() {
 
   // seleção e ação em lote
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [painelSelAberto, setPainelSelAberto] = useState(true);
   const [destinoBusca, setDestinoBusca] = useState("");
   const [aplicando, setAplicando] = useState(false);
   const [modalSemDestino, setModalSemDestino] = useState(false);
@@ -116,6 +119,24 @@ export default function DeParaPage() {
     for (const a of antigos) if (a.cluster_dup) m.set(a.cluster_dup, (m.get(a.cluster_dup) ?? 0) + 1);
     return m;
   }, [antigos]);
+
+  /** Setores marcados, com o peso que estão levando — para conferir antes de aplicar. */
+  const selecionados = useMemo(
+    () => antigos.filter((a) => sel.has(a.id)),
+    [antigos, sel]
+  );
+
+  const totaisSelecionados = useMemo(
+    () =>
+      selecionados.reduce(
+        (acc, a) => ({
+          proc: acc.proc + a.doing + a.todo + a.stopped,
+          usuarios: acc.usuarios + a.usuarios,
+        }),
+        { proc: 0, usuarios: 0 }
+      ),
+    [selecionados]
+  );
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toUpperCase();
@@ -477,6 +498,67 @@ export default function DeParaPage() {
               </button>
             )}
           </div>
+
+          {/* Painel dos marcados — mostra exatamente o que será afetado */}
+          {sel.size > 0 && (
+            <div className="bg-surface rounded-[12px] border border-primary/30 shadow-[var(--shadow-card)] animate-fade-in">
+              <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
+                <button
+                  onClick={() => setPainelSelAberto((v) => !v)}
+                  aria-expanded={painelSelAberto}
+                  className="flex items-center gap-1.5 text-sm font-medium hover:text-primary transition-colors duration-150"
+                >
+                  {painelSelAberto ? (
+                    <ChevronDown className="w-4 h-4" aria-hidden />
+                  ) : (
+                    <ChevronRight className="w-4 h-4" aria-hidden />
+                  )}
+                  {fmtNum(sel.size)} setor(es) marcado(s)
+                </button>
+                <span className="text-xs text-muted">
+                  levam <b className="text-foreground">{fmtNum(totaisSelecionados.proc)}</b> processos ativos
+                  {totaisSelecionados.usuarios > 0 && (
+                    <> e <b className="text-foreground">{fmtNum(totaisSelecionados.usuarios)}</b> usuários</>
+                  )}
+                </span>
+                <button
+                  onClick={() => setSel(new Set())}
+                  className="ml-auto text-xs text-muted hover:text-danger transition-colors duration-150"
+                >
+                  desmarcar tudo
+                </button>
+              </div>
+              {painelSelAberto && (
+                <div className="p-2.5 max-h-44 overflow-y-auto flex flex-wrap gap-1.5">
+                  {selecionados.slice(0, 300).map((a) => (
+                    <span
+                      key={a.id}
+                      className="inline-flex items-center gap-1 max-w-72 rounded-lg bg-blue-50 text-blue-800
+                        border border-blue-100 pl-2 pr-1 py-1 text-xs"
+                      title={`${a.name}${a.parent_name ? ` — pai: ${a.parent_name}` : ""}`}
+                    >
+                      <span className="truncate">{a.name}</span>
+                      <span className="text-blue-500 tabular-nums shrink-0">
+                        ({fmtNum(a.doing + a.todo + a.stopped)})
+                      </span>
+                      <button
+                        onClick={() => alternarSel(a.id)}
+                        aria-label={`Desmarcar ${a.name}`}
+                        className="shrink-0 rounded p-0.5 hover:bg-blue-100 hover:text-blue-900 transition-colors duration-150"
+                      >
+                        <X className="w-3 h-3" aria-hidden />
+                      </button>
+                    </span>
+                  ))}
+                  {selecionados.length > 300 && (
+                    <span className="text-xs text-muted self-center px-1">
+                      … e mais {fmtNum(selecionados.length - 300)} (todos serão afetados)
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Tabela */}
           <TableShell

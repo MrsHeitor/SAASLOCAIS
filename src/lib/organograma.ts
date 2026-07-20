@@ -80,7 +80,6 @@ export type NovoSetorInput = {
   parentCode: string;
   orgaoLoa?: string | null;
   unidadeLoa?: string | null;
-  unidadeSei?: string | null;
   habilitaPd?: boolean;
   justificativa?: string | null;
   criadoPor?: string;
@@ -163,12 +162,12 @@ export function criarSetor(input: NovoSetorInput): CriarSetorResultado {
   const info = db
     .prepare(`
       INSERT INTO setor_novo (code, sigla, nome, parent_code, nivel, orgao_code,
-        orgao_loa, unidade_loa, unidade_sei, habilita_pd, justificativa, criado_por)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+        orgao_loa, unidade_loa, habilita_pd, justificativa, criado_por)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)
     `)
     .run(
       code, sigla, nome, parentCode, nivel, orgaoRaiz,
-      orgaoLoa, unidadeLoa, input.unidadeSei?.trim() || null,
+      orgaoLoa, unidadeLoa,
       habilitaPd ? 1 : 0, input.justificativa?.trim() || null, input.criadoPor ?? null
     );
 
@@ -233,10 +232,6 @@ export function editarSetor(
     }
     updates.push("orgao_loa = ?", "unidade_loa = ?");
     args.push(orgaoLoa, unidadeLoa);
-  }
-  if (input.unidadeSei !== undefined) {
-    updates.push("unidade_sei = ?");
-    args.push(input.unidadeSei?.trim() || null);
   }
   if (input.justificativa !== undefined) {
     updates.push("justificativa = ?");

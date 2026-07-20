@@ -39,19 +39,19 @@ export async function GET(request: Request) {
     if (tipo === "organograma") {
       const rows = db
         .prepare(`
-          SELECT code, sigla, nome, parent_code, orgao_loa, unidade_loa, unidade_sei, habilita_pd
+          SELECT code, sigla, nome, parent_code, orgao_loa, unidade_loa, habilita_pd
           FROM setor_novo ORDER BY code
         `)
         .all() as unknown as Array<{
           code: string; sigla: string; nome: string; parent_code: string;
-          orgao_loa: string | null; unidade_loa: string | null; unidade_sei: string | null;
+          orgao_loa: string | null; unidade_loa: string | null;
           habilita_pd: number;
         }>;
       const linhas: Array<Array<string | number | null>> = [
-        ["code", "sigla", "nome", "code_do_pai", "orgao_loa", "unidade_loa", "unidade_sei", "habilita_pd"],
+        ["code", "sigla", "nome", "code_do_pai", "orgao_loa", "unidade_loa", "habilita_pd"],
         ...rows.map((r) => [
           r.code, r.sigla, r.nome, r.parent_code, r.orgao_loa, r.unidade_loa,
-          r.unidade_sei, r.habilita_pd === 1 ? "true" : "false",
+          r.habilita_pd === 1 ? "true" : "false",
         ]),
       ];
       return new NextResponse(gerarCsv(linhas), {

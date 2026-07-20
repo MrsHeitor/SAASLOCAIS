@@ -6,6 +6,12 @@ next-env.d.ts
 # banco de dados (runtime — cada ambiente roda `npm run seed`; faça backup do data/ em produção)
 data/
 
+# backups baixados da produção — contêm o DE/PARA real e hashes de senha, nunca versionar
+Backups/
+*.db
+*.db-shm
+*.db-wal
+
 # ambiente e editor
 .env
 .env.local

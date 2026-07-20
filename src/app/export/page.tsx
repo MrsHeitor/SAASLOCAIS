@@ -108,7 +108,7 @@ export default function ExportPage() {
               <p className="text-xs text-muted flex items-start gap-1.5">
                 <FileSpreadsheet className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden />
                 <span>
-                  <code>code;sigla;nome;code_do_pai;orgao_loa;unidade_loa;unidade_sei;habilita_pd</code>
+                  <code>code;sigla;nome;code_do_pai;orgao_loa;unidade_loa;habilita_pd</code>
                   {" e "}
                   <code>
                     setor_antigo_id;setor_antigo_nome;setor_novo_code;setor_novo_nome;sem_destino;justificativa

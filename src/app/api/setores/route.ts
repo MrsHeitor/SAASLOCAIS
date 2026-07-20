@@ -18,7 +18,6 @@ export async function POST(request: Request) {
       parentCode,
       orgaoLoa: b.orgaoLoa ?? null,
       unidadeLoa: b.unidadeLoa ?? null,
-      unidadeSei: b.unidadeSei ?? null,
       habilitaPd: b.habilitaPd === undefined ? undefined : Boolean(b.habilitaPd),
       justificativa: b.justificativa ?? null,
       criadoPor: u.email,

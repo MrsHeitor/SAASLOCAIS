@@ -25,7 +25,6 @@ export async function PATCH(request: Request, ctx: Ctx) {
       sigla: b.sigla,
       orgaoLoa: b.orgaoLoa,
       unidadeLoa: b.unidadeLoa,
-      unidadeSei: b.unidadeSei,
       habilitaPd: b.habilitaPd === undefined ? undefined : Boolean(b.habilitaPd),
       justificativa: b.justificativa,
       status: b.status,

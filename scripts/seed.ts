@@ -36,6 +36,8 @@ const ORGAOS: Array<[code: string, sigla: string, nome: string, orgaoLoa: string
   ["17", "P-FISCAL", "PROCURADORIA FISCAL", "17"],
   ["30", "ENC-ESPECIAIS", "ENCARGOS ESPECIAIS", "30"],
   ["90", "RES-CONTI", "RESERVA DE CONTINGENCIA", "90"],
+  // Técnico residente da Elotech — não é unidade orçamentária, por isso sem órgão LOA.
+  ["99", "HEITOR-TEC RESIDENTE ELOTECH", "HEITOR - TECNICO RESIDENTE - ELOTECH", null],
 ];
 
 function bool(v: string): number {
@@ -50,24 +52,29 @@ function main() {
   const db = getDb();
 
   // ---------- órgãos ----------
-  db.exec("DELETE FROM orgao");
-  const insOrgao = db.prepare(
-    "INSERT INTO orgao (code, sigla, nome, orgao_loa) VALUES (?,?,?,?)"
-  );
+  // UPSERT em vez de DELETE+INSERT: setor_novo.orgao_code e responsavel_antigo.orgao_code
+  // referenciam orgao(code), então apagar a tabela violaria a FK num banco já em uso.
+  const insOrgao = db.prepare(`
+    INSERT INTO orgao (code, sigla, nome, orgao_loa) VALUES (?,?,?,?)
+    ON CONFLICT(code) DO UPDATE SET
+      sigla = excluded.sigla, nome = excluded.nome, orgao_loa = excluded.orgao_loa
+  `);
   for (const [code, sigla, nome, loa] of ORGAOS) insOrgao.run(code, sigla, nome, loa);
-  console.log(`orgao: ${ORGAOS.length}`);
+  console.log(`orgao: ${ORGAOS.length} (upsert)`);
 
   // ---------- unidades LOA ----------
-  db.exec("DELETE FROM unidade_loa");
+  // idem: setor_novo.unidade_loa referencia unidade_loa(orgao_unidade).
   const unidadesRaw = fs.readFileSync(path.join(SEED_DIR, "unidades_loa.csv"), "utf-8");
   const unidades = parse(unidadesRaw, { columns: true, delimiter: ";", bom: true }) as Array<
     Record<string, string>
   >;
-  const insUn = db.prepare(
-    "INSERT INTO unidade_loa (orgao_unidade, unidade, obs) VALUES (?,?,?)"
-  );
+  const insUn = db.prepare(`
+    INSERT INTO unidade_loa (orgao_unidade, unidade, obs) VALUES (?,?,?)
+    ON CONFLICT(orgao_unidade) DO UPDATE SET
+      unidade = excluded.unidade, obs = excluded.obs
+  `);
   for (const u of unidades) insUn.run(u.orgao_unidade, u.unidade, u.obs || null);
-  console.log(`unidade_loa: ${unidades.length}`);
+  console.log(`unidade_loa: ${unidades.length} (upsert)`);
 
   // ---------- enriquecimento (planilha DE/PARA) ----------
   const enrRaw = fs.readFileSync(path.join(SEED_DIR, "enriquecimento.csv"), "utf-8");
