@@ -34,6 +34,10 @@ const ORGAOS: Array<[code: string, sigla: string, nome: string, orgaoLoa: string
   ["15", "AGRI", "SECRETARIA MUNICIPAL DE AGRICULTURA", "22"],
   ["16", "P-GERAL", "PROCURADORIA GERAL", "16"],
   ["17", "P-FISCAL", "PROCURADORIA FISCAL", "17"],
+  // Subprefeituras regionais — órgãos normais (setores podem ter Processo Digital).
+  // Código do site = código LOA real, para não confundir.
+  ["19", "SUB-CUBATAO", "SUBPREFEITURA REGIONAL DO CUBATÃO", "19"],
+  ["20", "SUB-COROADOS", "SUBPREFEITURA REGIONAL DO COROADOS", "20"],
   ["30", "ENC-ESPECIAIS", "ENCARGOS ESPECIAIS", "30"],
   ["90", "RES-CONTI", "RESERVA DE CONTINGENCIA", "90"],
   // Técnico residente da Elotech — não é unidade orçamentária, por isso sem órgão LOA.
